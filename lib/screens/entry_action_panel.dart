@@ -3,12 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:beawallet/data/data_store.dart';
 import 'package:beawallet/data/models.dart';
 
-/// Bottom sheet that pops up when user taps an expense row.
-/// Shows: Close / Edit / Delete. No standalone delete icon anywhere.
 class EntryActionPanel extends StatefulWidget {
   final DataStore dataStore;
   final ExpenseEntry entry;
-  const EntryActionPanel({super.key, required this.dataStore, required this.entry});
+  const EntryActionPanel(
+      {super.key, required this.dataStore, required this.entry});
   @override
   State<EntryActionPanel> createState() => _EntryActionPanelState();
 }
@@ -16,7 +15,6 @@ class EntryActionPanel extends StatefulWidget {
 class _EntryActionPanelState extends State<EntryActionPanel> {
   bool _isEditing = false;
 
-  // Edit controllers — initialized lazily when edit mode opens
   late TextEditingController _costCtrl;
   late TextEditingController _itemCtrl;
   late TextEditingController _notesCtrl;
@@ -25,7 +23,8 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
   @override
   void initState() {
     super.initState();
-    _costCtrl = TextEditingController(text: widget.entry.cost.toStringAsFixed(2));
+    _costCtrl =
+        TextEditingController(text: widget.entry.cost.toStringAsFixed(2));
     _itemCtrl = TextEditingController(text: widget.entry.item);
     _notesCtrl = TextEditingController(text: widget.entry.notes);
     _editDate = widget.entry.date;
@@ -46,7 +45,7 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
     return DraggableScrollableSheet(
       initialChildSize: 0.35,
       minChildSize: 0.25,
-      maxChildSize: 0.7,
+      maxChildSize: 0.75,
       builder: (ctx, scrollController) => Container(
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
@@ -56,49 +55,58 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
           controller: scrollController,
           padding: const EdgeInsets.all(20),
           children: [
-            // Handle bar
+            // Handle
             Align(
               alignment: Alignment.center,
               child: Container(
-                width: 40, height: 4,
+                width: 40,
+                height: 4,
                 decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant.withOpacity(0.3),
+                    color:
+                        theme.colorScheme.onSurfaceVariant.withOpacity(0.3),
                     borderRadius: BorderRadius.circular(2)),
               ),
             ),
             const SizedBox(height: 12),
-
-            if (!_isEditing) _buildViewMode(theme) else _buildEditMode(theme, ctx),
+            if (!_isEditing) _viewMode(theme) else _editMode(theme, ctx),
           ],
         ),
       ),
     );
   }
 
-  // ─── View mode: show info + Close / Edit / Delete ──────────────────────────
-  Widget _buildViewMode(ThemeData theme) {
+  // ─── View mode: info + Close / Edit / Delete ─────────────────────────────
+  Widget _viewMode(ThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.entry.item, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text(widget.entry.item,
+            style:
+                theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         Text('₱${widget.entry.cost.toStringAsFixed(2)}',
-            style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.bold,
+            )),
         const SizedBox(height: 4),
-        Text('Date: ${_formatDate(widget.entry.date)}', style: theme.textTheme.bodyMedium),
+        Text('Date: ${_fmtDate(widget.entry.date)}',
+            style: theme.textTheme.bodyMedium),
         if (widget.entry.notes.isNotEmpty) ...[
           const SizedBox(height: 2),
           Text('Notes: ${widget.entry.notes}',
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant)),
         ],
         if (widget.entry.labels.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text('Labels: ${widget.entry.labels.map((l) => '@$l').join(', ')}',
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.secondary)),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.secondary)),
         ],
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
 
-        // ── Close / Edit / Delete row ─────────────────────
+        // ── Close / Edit / Delete row ──────────────────────────────────
         Row(
           children: [
             Expanded(
@@ -111,8 +119,9 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.colorScheme.secondary,
-                    foregroundColor: theme.colorScheme.onSecondary),
+                  backgroundColor: theme.colorScheme.secondary,
+                  foregroundColor: theme.colorScheme.onSecondary,
+                ),
                 onPressed: () => setState(() => _isEditing = true),
                 child: const Text('Edit'),
               ),
@@ -121,9 +130,10 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.colorScheme.error,
-                    foregroundColor: theme.colorScheme.onError),
-                onPressed: () => _deleteEntry(),
+                  backgroundColor: theme.colorScheme.error,
+                  foregroundColor: theme.colorScheme.onError,
+                ),
+                onPressed: () => _delete(),
                 child: const Text('Delete'),
               ),
             ),
@@ -133,12 +143,14 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
     );
   }
 
-  // ─── Edit mode: fields + Save / Cancel ─────────────────────────────────────
-  Widget _buildEditMode(ThemeData theme, BuildContext ctx) {
+  // ─── Edit mode: fields + Save / Cancel ───────────────────────────────────
+  Widget _editMode(ThemeData theme, BuildContext ctx) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Edit Expense', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text('Edit Expense',
+            style:
+                theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
 
         // Date
@@ -153,7 +165,8 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Date: ${_formatDate(_editDate)}', style: theme.textTheme.bodyLarge),
+                Text('Date: ${_fmtDate(_editDate)}',
+                    style: theme.textTheme.bodyLarge),
                 const Icon(Icons.calendar_today),
               ],
             ),
@@ -165,11 +178,14 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
         TextField(
           controller: _costCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))
+          ],
           decoration: InputDecoration(
             labelText: 'Cost',
             prefixText: '₱',
-            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+            border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8))),
           ),
         ),
         const SizedBox(height: 12),
@@ -179,7 +195,8 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
           controller: _itemCtrl,
           decoration: const InputDecoration(
             labelText: 'Item',
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8))),
           ),
         ),
         const SizedBox(height: 12),
@@ -189,7 +206,8 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
           controller: _notesCtrl,
           decoration: const InputDecoration(
             labelText: 'Notes (@label)',
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8))),
           ),
         ),
         const SizedBox(height: 20),
@@ -200,8 +218,9 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                onPressed: () => _saveEdit(),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10))),
+                onPressed: () => _save(),
                 child: const Text('Save'),
               ),
             ),
@@ -209,7 +228,8 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
             Expanded(
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10))),
                 onPressed: () => setState(() => _isEditing = false),
                 child: const Text('Cancel'),
               ),
@@ -220,13 +240,13 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
     );
   }
 
-  // ─── Actions ─────────────────────────────────────────────────────────────
-  Future<void> _deleteEntry() async {
+  // ─── Actions ──────────────────────────────────────────────────────────────
+  Future<void> _delete() async {
     await widget.dataStore.deleteExpense(widget.entry);
     if (mounted) Navigator.pop(context);
   }
 
-  Future<void> _saveEdit() async {
+  Future<void> _save() async {
     final cost = double.tryParse(_costCtrl.text);
     if (cost == null || _itemCtrl.text.trim().isEmpty) return;
 
@@ -252,8 +272,11 @@ class _EntryActionPanelState extends State<EntryActionPanel> {
     if (picked != null && mounted) setState(() => _editDate = picked);
   }
 
-  String _formatDate(DateTime d) {
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  String _fmtDate(DateTime d) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct',
+      'Nov', 'Dec'
+    ];
     return '${months[d.month - 1]} ${d.day}, ${d.year}';
   }
 }

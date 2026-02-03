@@ -16,12 +16,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    await widget.dataStore.ensureLoaded();
-    if (mounted) setState(() => _loaded = true);
+    widget.dataStore.ensureLoaded().then((_) {
+      if (mounted) setState(() => _loaded = true);
+    });
   }
 
   @override
@@ -35,10 +32,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar.medium(
-            title: Text("Dashboard",
-                style: theme.textTheme.headlineMedium
-                    ?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
-            floating: true,
+            title: Text(
+              'Dashboard',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             pinned: true,
           ),
           SliverPadding(
@@ -49,32 +49,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
               itemBuilder: (context, index) {
                 final mk = months[index];
                 final total = widget.dataStore.getTotalForMonth(mk.key);
-                final entryCount = widget.dataStore.getEntriesForMonth(mk.key).length;
+                final count =
+                    widget.dataStore.getEntriesForMonth(mk.key).length;
 
                 return InkWell(
                   borderRadius: BorderRadius.circular(14),
                   onTap: () => _openMonth(mk.key),
+                  onLongPress: () => _showDeleteDialog(mk),
                   child: Card(
                     elevation: 2,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 16),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(mk.displayString,
-                                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                              Text('$entryCount expense${entryCount != 1 ? 's' : ''}',
-                                  style: theme.textTheme.bodySmall
-                                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                              Text(
+                                mk.displayString,
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              Text(
+                                '$count expense${count != 1 ? 's' : ''}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                    color:
+                                        theme.colorScheme.onSurfaceVariant),
+                              ),
                             ],
                           ),
-                          Text('₱${total.toStringAsFixed(2)}',
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
+                          Text(
+                            '₱${total.toStringAsFixed(2)}',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -83,6 +97,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               },
             ),
           ),
+          // Add Month button
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverToBoxAdapter(
@@ -93,7 +108,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   icon: const Icon(Icons.add),
                   label: const Text('Add Month'),
                   style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   onPressed: () => _showAddMonthDialog(),
                 ),
@@ -105,31 +121,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  // ─── open month ───────────────────────────────────────────────────────────
   Future<void> _openMonth(String key) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ExpenseScreen(dataStore: widget.dataStore, monthKey: key)),
+      MaterialPageRoute(
+        builder: (_) =>
+            ExpenseScreen(dataStore: widget.dataStore, monthKey: key),
+      ),
     );
     if (mounted) setState(() {});
   }
 
+  // ─── long-press delete: Cancel | Delete only ─────────────────────────────
+  Future<void> _showDeleteDialog(MonthKey mk) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Delete ${mk.displayString}',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text(
+            'This will permanently delete this month and all its expenses.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.dataStore.deleteMonth(mk.key);
+      if (mounted) setState(() {});
+    }
+  }
+
+  // ─── add month ────────────────────────────────────────────────────────────
   Future<void> _showAddMonthDialog() async {
-    await showDialog(context: context, builder: (_) => AddMonthDialog(dataStore: widget.dataStore));
+    await showDialog(
+      context: context,
+      builder: (_) => _AddMonthDialog(dataStore: widget.dataStore),
+    );
     if (mounted) setState(() {});
   }
 }
 
 // ─── Add Month Dialog ────────────────────────────────────────────────────────
-class AddMonthDialog extends StatefulWidget {
+class _AddMonthDialog extends StatefulWidget {
   final DataStore dataStore;
-  const AddMonthDialog({super.key, required this.dataStore});
+  const _AddMonthDialog({required this.dataStore});
   @override
-  State<AddMonthDialog> createState() => _AddMonthDialogState();
+  State<_AddMonthDialog> createState() => _AddMonthDialogState();
 }
 
-class _AddMonthDialogState extends State<AddMonthDialog> {
-  static const _monthNames = ['January','February','March','April','May','June',
-      'July','August','September','October','November','December'];
+class _AddMonthDialogState extends State<_AddMonthDialog> {
+  static const _monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
 
   int _selectedMonth = 0;
   late int _selectedYear;
@@ -138,37 +193,53 @@ class _AddMonthDialogState extends State<AddMonthDialog> {
   void initState() {
     super.initState();
     _selectedYear = DateTime.now().year;
+    _selectedMonth = DateTime.now().month - 1;
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add Month', style: TextStyle(fontWeight: FontWeight.bold)),
+      title: const Text('Add Month',
+          style: TextStyle(fontWeight: FontWeight.bold)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Month', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          const Text('Month',
+              style: TextStyle(fontSize: 12, color: Colors.grey)),
           DropdownButton<int>(
             isExpanded: true,
             value: _selectedMonth,
-            items: _monthNames.mapIndexed((i, m) => DropdownMenuItem(value: i, child: Text(m))).toList(),
-            onChanged: (v) => setState(() => _selectedMonth = v!),
+            items: _monthNames
+                .asMap()
+                .entries
+                .map((e) =>
+                    DropdownMenuItem(value: e.key, child: Text(e.value)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _selectedMonth = v);
+            },
           ),
           const SizedBox(height: 12),
-          const Text('Year', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          const Text('Year',
+              style: TextStyle(fontSize: 12, color: Colors.grey)),
           DropdownButton<int>(
             isExpanded: true,
             value: _selectedYear,
             items: List.generate(6, (i) => DateTime.now().year - i)
                 .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
                 .toList(),
-            onChanged: (v) => setState(() => _selectedYear = v!),
+            onChanged: (v) {
+              if (v != null) setState(() => _selectedYear = v);
+            },
           ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
         TextButton(
           onPressed: () async {
             await widget.dataStore.addMonth(_selectedYear, _selectedMonth + 1);
@@ -178,13 +249,5 @@ class _AddMonthDialogState extends State<AddMonthDialog> {
         ),
       ],
     );
-  }
-}
-
-// ─── Utility ─────────────────────────────────────────────────────────────────
-extension IterableMapIndexed<T> on Iterable<T> {
-  Iterable<R> mapIndexed<R>(R Function(int index, T element) f) {
-    var i = 0;
-    return map((e) => f(i++, e));
   }
 }

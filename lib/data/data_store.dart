@@ -2,34 +2,34 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:beawallet/data/models.dart';
 
-/// Handles all persistence via SharedPreferences (JSON-encoded).
 class DataStore {
-  // In-memory cache
-  Map<String, List<ExpenseEntry>> _months = {};
-  List<String> _labels = [];
+  final Map<String, List<ExpenseEntry>> _months = {};
+  final List<String> _labels = [];
   bool _loaded = false;
 
-  // ─── LOAD / SAVE ────────────────────────────────────────
+  // ─── LOAD / SAVE ──────────────────────────────────────────────────────────
   Future<void> ensureLoaded() async {
     if (_loaded) return;
     final prefs = await SharedPreferences.getInstance();
 
-    // Load months
     final monthsJson = prefs.getString('bw_months');
     if (monthsJson != null) {
       final decoded = json.decode(monthsJson) as Map<String, dynamic>;
-      _months = decoded.map(
-        (key, value) => MapEntry(key, (value as List).map((e) => ExpenseEntry.fromJson(e)).toList()),
-      );
+      for (final entry in decoded.entries) {
+        final list = entry.value as List<dynamic>;
+        _months[entry.key] =
+            list.map((e) => ExpenseEntry.fromJson(e as Map<String, dynamic>)).toList();
+      }
     }
 
-    // Load labels
-    _labels = prefs.getStringList('bw_labels') ?? [];
+    final savedLabels = prefs.getStringList('bw_labels');
+    if (savedLabels != null) {
+      _labels.addAll(savedLabels);
+    }
 
-    // If no months at all, create current month
+    // Auto-create current month if empty
     if (_months.isEmpty) {
-      final now = DateTime.now();
-      final mk = MonthKey.fromDate(now);
+      final mk = MonthKey.fromDate(DateTime.now());
       _months[mk.key] = [];
       await _save();
     }
@@ -39,19 +39,19 @@ class DataStore {
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
-    final encoded = _months.map(
-      (key, entries) => MapEntry(key, entries.map((e) => e.toJson()).toList()),
-    );
+    final Map<String, dynamic> encoded = {};
+    for (final entry in _months.entries) {
+      encoded[entry.key] = entry.value.map((e) => e.toJson()).toList();
+    }
     await prefs.setString('bw_months', json.encode(encoded));
     await prefs.setStringList('bw_labels', _labels);
   }
 
-  // ─── MONTHS ─────────────────────────────────────────────
+  // ─── MONTHS ───────────────────────────────────────────────────────────────
   List<MonthKey> getSortedMonthKeys() {
-    return _months.keys
-        .map((k) => MonthKey.fromKey(k))
-        .toList()
-      ..sort((a, b) => b.compareTo(a)); // descending (latest first)
+    final keys = _months.keys.map((k) => MonthKey.fromKey(k)).toList();
+    keys.sort((a, b) => b.compareTo(a));
+    return keys;
   }
 
   Future<void> addMonth(int year, int month) async {
@@ -62,11 +62,17 @@ class DataStore {
     }
   }
 
-  bool hasMonth(String key) => _months.containsKey(key);
+  Future<void> deleteMonth(String key) async {
+    _months.remove(key);
+    await _save();
+  }
 
-  // ─── EXPENSES ───────────────────────────────────────────
+  // ─── EXPENSES ─────────────────────────────────────────────────────────────
   List<ExpenseEntry> getEntriesForMonth(String key) {
-    return (_months[key] ?? [])..sort((a, b) => a.date.compareTo(b.date));
+    final list = _months[key] ?? [];
+    final sorted = List<ExpenseEntry>.from(list);
+    sorted.sort((a, b) => a.date.compareTo(b.date));
+    return sorted;
   }
 
   List<ExpenseEntry> getFilteredEntries(String key, String? label) {
@@ -76,18 +82,20 @@ class DataStore {
   }
 
   double getTotalForMonth(String key) {
-    return (_months[key] ?? []).fold(0.0, (sum, e) => sum + e.cost);
+    return (_months[key] ?? []).fold<double>(0.0, (sum, e) => sum + e.cost);
   }
 
   double getTotalForLabel(String key, String label) {
     return (_months[key] ?? [])
         .where((e) => e.labels.contains(label))
-        .fold(0.0, (sum, e) => sum + e.cost);
+        .fold<double>(0.0, (sum, e) => sum + e.cost);
   }
 
   Future<void> addExpense(ExpenseEntry entry) async {
     final key = entry.monthKey;
-    _months.putIfAbsent(key, () => <ExpenseEntry>[]);
+    if (!_months.containsKey(key)) {
+      _months[key] = [];
+    }
     _months[key]!.add(entry);
     await _save();
   }
@@ -96,12 +104,15 @@ class DataStore {
     final oldKey = oldEntry.monthKey;
     final list = _months[oldKey];
     if (list == null) return;
-    final idx = list.indexOfFirst((e) => e.id == oldEntry.id);
-    if (idx < 0) return;
 
+    final idx = list.indexWhere((e) => e.id == oldEntry.id);
+    if (idx < 0) return;
     list.removeAt(idx);
+
     final newKey = newEntry.monthKey;
-    _months.putIfAbsent(newKey, () => <ExpenseEntry>[]);
+    if (!_months.containsKey(newKey)) {
+      _months[newKey] = [];
+    }
     _months[newKey]!.add(newEntry);
     await _save();
   }
@@ -112,13 +123,33 @@ class DataStore {
     await _save();
   }
 
-  // ─── LABELS ─────────────────────────────────────────────
+  // ─── WEEKLY TOTALS ────────────────────────────────────────────────────────
+  /// Returns [Week1, Week2, Week3, Week4] totals.
+  /// Week 1 = days 1-7, Week 2 = 8-14, Week 3 = 15-21, Week 4 = 22-end.
+  List<double> getWeeklyTotals(String key) {
+    final entries = _months[key] ?? [];
+    final totals = [0.0, 0.0, 0.0, 0.0];
+    for (final e in entries) {
+      final d = e.date.day;
+      if (d <= 7) totals[0] += e.cost;
+      else if (d <= 14) totals[1] += e.cost;
+      else if (d <= 21) totals[2] += e.cost;
+      else totals[3] += e.cost;
+    }
+    return totals;
+  }
+
+  // ─── LABELS ───────────────────────────────────────────────────────────────
   List<String> getAllLabels() {
-    final dataLabels = _months.values
-        .expand((entries) => entries)
-        .expand((e) => e.labels)
-        .toSet();
-    return (_labels.toSet().union(dataLabels)).toList()..sort();
+    final fromData = <String>{};
+    for (final entries in _months.values) {
+      for (final e in entries) {
+        fromData.addAll(e.labels);
+      }
+    }
+    final combined = fromData.union(_labels.toSet()).toList();
+    combined.sort();
+    return combined;
   }
 
   Future<void> addLabel(String label) async {
@@ -134,48 +165,32 @@ class DataStore {
     await _save();
   }
 
-  // ─── EXPORT ─────────────────────────────────────────────
+  // ─── CSV EXPORT ───────────────────────────────────────────────────────────
+  String exportMonthCsv(String monthKey) {
+    final sb = StringBuffer();
+    sb.write('Date,Cost,Item,Notes,Labels\n');
+    for (final e in getEntriesForMonth(monthKey)) {
+      final dateStr =
+          '${e.date.year}-${e.date.month.toString().padLeft(2, '0')}-${e.date.day.toString().padLeft(2, '0')}';
+      sb.write(
+          '"$dateStr",${e.cost},"${_csv(e.item)}","${_csv(e.notes)}","${e.labels.join(';')}"\n');
+    }
+    return sb.toString();
+  }
+
   String exportAllCsv() {
     final sb = StringBuffer();
-    sb.writeLine('Month,Date,Cost,Item,Notes,Labels');
-    for (final key in getSortedMonthKeys()) {
-      final mk = key;
-      final entries = getEntriesForMonth(key.key);
-      for (final e in entries) {
-        final dateStr = '${e.date.year}-${e.date.month.toString().padLeft(2,'0')}-${e.date.day.toString().padLeft(2,'0')}';
-        sb.writeLine('\"${mk.displayString}\",\"$dateStr\",${e.cost},\"${_escapeCsv(e.item)}\",\"${_escapeCsv(e.notes)}\",\"${e.labels.join(';')}\"');
+    sb.write('Month,Date,Cost,Item,Notes,Labels\n');
+    for (final mk in getSortedMonthKeys()) {
+      for (final e in getEntriesForMonth(mk.key)) {
+        final dateStr =
+            '${e.date.year}-${e.date.month.toString().padLeft(2, '0')}-${e.date.day.toString().padLeft(2, '0')}';
+        sb.write(
+            '"${mk.displayString}","$dateStr",${e.cost},"${_csv(e.item)}","${_csv(e.notes)}","${e.labels.join(';')}"\n');
       }
     }
     return sb.toString();
   }
 
-  String exportMonthCsv(String monthKey) {
-    final sb = StringBuffer();
-    sb.writeLine('Date,Cost,Item,Notes,Labels');
-    final entries = getEntriesForMonth(monthKey);
-    for (final e in entries) {
-      final dateStr = '${e.date.year}-${e.date.month.toString().padLeft(2,'0')}-${e.date.day.toString().padLeft(2,'0')}';
-      sb.writeLine('\"$dateStr\",${e.cost},\"${_escapeCsv(e.item)}\",\"${_escapeCsv(e.notes)}\",\"${e.labels.join(';')}\"');
-    }
-    return sb.toString();
-  }
-
-  String _escapeCsv(String value) => value.replaceAll('"', '""');
-}
-
-// Helper
-extension _ListExt<T> on List<T> {
-  int indexOfFirst(bool Function(T) predicate) {
-    for (int i = 0; i < length; i++) {
-      if (predicate(this[i])) return i;
-    }
-    return -1;
-  }
-}
-
-extension _StringBufferExt on StringBuffer {
-  void writeLine(String s) {
-    write(s);
-    write('\n');
-  }
+  String _csv(String v) => v.replaceAll('"', '""');
 }

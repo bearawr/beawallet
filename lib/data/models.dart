@@ -12,19 +12,20 @@ class ExpenseEntry {
     required double cost,
     required String item,
     String notes = '',
-  })  : this.id = id ?? '${DateTime.now().microsecondsSinceEpoch}_${(1000 * (DateTime.now().microsecond / 1000000)).toInt()}',
+  })  : this.id = id ?? '${DateTime.now().microsecondsSinceEpoch}',
         this.date = date,
         this.cost = cost,
         this.item = item,
         this.notes = notes,
-        this.labels = extractLabels(notes);
+        this.labels = _extractLabels(notes);
 
-  static List<String> extractLabels(String notes) {
+  static List<String> _extractLabels(String notes) {
     final regex = RegExp(r'@(\w+)');
     return regex.allMatches(notes).map((m) => m.group(1)!.toLowerCase()).toList();
   }
 
-  String get monthKey => '${date.year}-${date.month.toString().padLeft(2, '0')}';
+  String get monthKey =>
+      '${date.year}-${date.month.toString().padLeft(2, '0')}';
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -37,7 +38,7 @@ class ExpenseEntry {
   factory ExpenseEntry.fromJson(Map<String, dynamic> json) => ExpenseEntry(
         id: json['id'],
         date: DateTime.parse(json['date']),
-        cost: json['cost'],
+        cost: (json['cost'] as num).toDouble(),
         item: json['item'],
         notes: json['notes'] ?? '',
       );
@@ -66,7 +67,10 @@ class MonthKey {
 
   static MonthKey fromDate(DateTime date) => MonthKey(date.year, date.month);
 
-  bool operator ==(Object other) => other is MonthKey && year == other.year && month == other.month;
+  @override
+  bool operator ==(Object other) =>
+      other is MonthKey && year == other.year && month == other.month;
+
   @override
   int get hashCode => Object.hash(year, month);
 

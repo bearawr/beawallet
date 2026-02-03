@@ -5,7 +5,8 @@ import 'package:beawallet/data/models.dart';
 class CalendarView extends StatelessWidget {
   final DataStore dataStore;
   final String monthKey;
-  const CalendarView({super.key, required this.dataStore, required this.monthKey});
+  const CalendarView(
+      {super.key, required this.dataStore, required this.monthKey});
 
   @override
   Widget build(BuildContext context) {
@@ -13,17 +14,18 @@ class CalendarView extends StatelessWidget {
     final entries = dataStore.getEntriesForMonth(monthKey);
     final theme = Theme.of(context);
 
-    // Precompute daily totals
-    final dailyTotals = <int, double>{};
+    // Daily totals map
+    final Map<int, double> dailyTotals = {};
     for (final e in entries) {
       dailyTotals[e.date.day] = (dailyTotals[e.date.day] ?? 0.0) + e.cost;
     }
 
-    // First day of month: what weekday is it? (Monday=1 ... Sunday=7 in Dart)
+    // Sunday=0 offset. Dart: Monday=1 ... Sunday=7
     final firstDay = DateTime(mk.year, mk.month, 1);
-    // We want Sunday=0 offset for our Sun-Sat grid
-    final startOffset = firstDay.weekday == 7 ? 0 : firstDay.weekday; // Sunday=7 in Dart -> 0 for us
-    final totalDays = DateTime(mk.year, mk.month + 1, 0).day; // last day of month
+    final startOffset = firstDay.weekday == 7 ? 0 : firstDay.weekday;
+    final totalDays = DateTime(mk.year, mk.month + 1, 0).day;
+    // Total cells = enough rows to fit all days
+    final totalCells = ((startOffset + totalDays + 6) / 7).toInt() * 7;
 
     const dayHeaders = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -32,39 +34,38 @@ class CalendarView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Label
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
             child: Text('Calendar',
                 style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600, color: theme.colorScheme.onSurfaceVariant)),
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant)),
           ),
-
-          // Day-of-week headers
+          // Day-of-week header row
           Row(
             children: dayHeaders
                 .map((d) => Expanded(
                       child: Align(
                         alignment: Alignment.center,
                         child: Text(d,
-                            style: theme.textTheme.labelSmall
-                                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontSize: 13)),
                       ),
                     ))
                 .toList(),
           ),
-
-          // Grid
+          // Calendar grid
           GridView.count(
             crossAxisCount: 7,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 2,
             crossAxisSpacing: 2,
-            childAspectRatio: 1.1,
-            children: List.generate(((startOffset + totalDays + 6) / 7).toInt() * 7, (idx) {
+            childAspectRatio: 2.4,
+            children: List.generate(totalCells, (idx) {
               final day = idx - startOffset + 1;
-              if (day < 1 || day > totalDays) return const SizedBox(); // empty cell
+              if (day < 1 || day > totalDays) return const SizedBox();
 
               final total = dailyTotals[day];
               return Container(
@@ -73,7 +74,8 @@ class CalendarView extends StatelessWidget {
                       ? theme.colorScheme.surfaceVariant
                       : theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: theme.colorScheme.outline.withOpacity(0.15)),
+                  border: Border.all(
+                      color: theme.colorScheme.outline.withOpacity(0.15)),
                 ),
                 child: Stack(
                   children: [
@@ -84,11 +86,13 @@ class CalendarView extends StatelessWidget {
                         padding: const EdgeInsets.only(right: 3, top: 2),
                         child: Text('$day',
                             style: TextStyle(
-                                fontSize: 10,
-                                color: theme.colorScheme.onSurfaceVariant.withOpacity(0.6))),
+                              fontSize: 10,
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withOpacity(0.6),
+                            )),
                       ),
                     ),
-                    // Daily sum — bottom center, green
+                    // Sum — bottom center, green
                     if (total != null)
                       Align(
                         alignment: Alignment.bottomCenter,
@@ -96,9 +100,10 @@ class CalendarView extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Text('₱${total.toStringAsFixed(0)}',
                               style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w600,
-                                  color: theme.colorScheme.primary)),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.primary,
+                              )),
                         ),
                       ),
                   ],

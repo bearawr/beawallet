@@ -6,30 +6,32 @@ import 'package:beawallet/data/models.dart';
 class AddExpenseSheet extends StatefulWidget {
   final DataStore dataStore;
   final String monthKey;
-  const AddExpenseSheet({super.key, required this.dataStore, required this.monthKey});
+  const AddExpenseSheet(
+      {super.key, required this.dataStore, required this.monthKey});
   @override
   State<AddExpenseSheet> createState() => _AddExpenseSheetState();
 }
 
 class _AddExpenseSheetState extends State<AddExpenseSheet> {
   late MonthKey _mk;
-
-  // Shared date for bulk
   late DateTime _selectedDate;
+
   final _costCtrl = TextEditingController();
   final _itemCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
   // Queued items for bulk add
-  final _pendingItems = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _pending = [];
 
   @override
   void initState() {
     super.initState();
     _mk = MonthKey.fromKey(widget.monthKey);
-    _selectedDate = DateTime.now();
-    // Clamp to within the month
-    if (_selectedDate.year != _mk.year || _selectedDate.month != _mk.month) {
+    final now = DateTime.now();
+    // Default to today if within the month, otherwise 1st of the month
+    if (now.year == _mk.year && now.month == _mk.month) {
+      _selectedDate = now;
+    } else {
       _selectedDate = DateTime(_mk.year, _mk.month, 1);
     }
   }
@@ -42,13 +44,12 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
     super.dispose();
   }
 
-  bool get _dateValid =>
-      _selectedDate.year == _mk.year && _selectedDate.month == _mk.month;
+  bool get _currentValid {
+    final cost = double.tryParse(_costCtrl.text);
+    return cost != null && cost > 0 && _itemCtrl.text.trim().isNotEmpty;
+  }
 
-  bool get _currentItemValid =>
-      _dateValid && (_costCtrl.text.toDoubleOrNull() ?? 0) > 0 && _itemCtrl.text.trim().isNotEmpty;
-
-  int get _totalCount => _pendingItems.length + (_currentItemValid ? 1 : 0);
+  int get _totalCount => _pending.length + (_currentValid ? 1 : 0);
 
   @override
   Widget build(BuildContext context) {
@@ -67,27 +68,31 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
           controller: scrollController,
           padding: const EdgeInsets.all(20),
           children: [
-            // Handle bar
+            // Handle
             Align(
               alignment: Alignment.center,
               child: Container(
-                width: 40, height: 4,
+                width: 40,
+                height: 4,
                 decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant.withOpacity(0.3),
+                    color:
+                        theme.colorScheme.onSurfaceVariant.withOpacity(0.3),
                     borderRadius: BorderRadius.circular(2)),
               ),
             ),
             const SizedBox(height: 12),
 
-            // Title
-            Text('Add Expense', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            Text('Add Expense',
+                style: theme.textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
 
-            // Date picker
+            // ── Date picker ──────────────────────────────────────────────
             InkWell(
               onTap: () => _pickDate(ctx),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
                   border: Border.all(color: theme.colorScheme.outline),
                   borderRadius: BorderRadius.circular(8),
@@ -95,80 +100,91 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Date: ${_formatDate(_selectedDate)}', style: theme.textTheme.bodyLarge),
+                    Text('Date: ${_formatDate(_selectedDate)}',
+                        style: theme.textTheme.bodyLarge),
                     const Icon(Icons.calendar_today),
                   ],
                 ),
               ),
             ),
-            if (!_dateValid)
-              Text('Date must be within ${_mk.displayString}',
-                  style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
             const SizedBox(height: 12),
 
-            // Cost (BEFORE item)
+            // ── Cost (BEFORE item) ───────────────────────────────────────
             TextField(
               controller: _costCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))
+              ],
               decoration: InputDecoration(
                 labelText: 'Cost',
                 prefixText: '₱',
-                border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+                border: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(8))),
               ),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
 
-            // Item
+            // ── Item ─────────────────────────────────────────────────────
             TextField(
               controller: _itemCtrl,
               decoration: const InputDecoration(
                 labelText: 'Item',
-                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(8))),
               ),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
 
-            // Notes
+            // ── Notes ────────────────────────────────────────────────────
             TextField(
               controller: _notesCtrl,
               decoration: const InputDecoration(
                 labelText: 'Notes (use @label for tags)',
-                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(8))),
               ),
             ),
             const SizedBox(height: 16),
 
-            // "Add to List" button (bulk)
+            // ── "Add to List" (for bulk) ─────────────────────────────────
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.add),
                 label: const Text('Add to List'),
                 style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                onPressed: _currentItemValid ? _addToQueue : null,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                onPressed: _currentValid ? _addToQueue : null,
               ),
             ),
 
-            // Pending items preview
-            if (_pendingItems.isNotEmpty) ...[
+            // ── Queued items preview ─────────────────────────────────────
+            if (_pending.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Divider(),
-              Text('Items to save (${_pendingItems.length}):', style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
+              Text('Items to save (${_pending.length}):',
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
-              ..._pendingItems.map((item) => Padding(
+              ..._pending.map((item) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('${item['item']}${item['notes'].isNotEmpty ? ' — ${item['notes']}' : ''}',
+                        Text(
+                            '${item["item"]}'
+                            '${(item["notes"] as String).isNotEmpty ? ' — ${item["notes"]}' : ''}',
                             style: theme.textTheme.bodySmall),
-                        Text('₱${(item['cost'] as double).toStringAsFixed(2)}',
+                        Text('₱${(item["cost"] as double).toStringAsFixed(2)}',
                             style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600, color: theme.colorScheme.primary)),
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.primary,
+                            )),
                       ],
                     ),
                   )),
@@ -176,19 +192,20 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
 
             const SizedBox(height: 16),
 
-            // "Save All" button
+            // ── Save All ─────────────────────────────────────────────────
             SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12))),
                 onPressed: _totalCount > 0 ? _saveAll : null,
-                child: Text('Save All ($_totalCount)', style: const TextStyle(fontWeight: FontWeight.w600)),
+                child: Text('Save All ($_totalCount)',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
             ),
 
-            // Cancel
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
@@ -204,7 +221,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   }
 
   void _addToQueue() {
-    _pendingItems.add({
+    _pending.add({
       'cost': double.parse(_costCtrl.text),
       'item': _itemCtrl.text.trim(),
       'notes': _notesCtrl.text.trim(),
@@ -216,44 +233,35 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   }
 
   Future<void> _saveAll() async {
-    // If there's a current typed item, add it too
-    if (_currentItemValid) _addToQueue();
+    if (_currentValid) _addToQueue();
 
-    for (final item in _pendingItems) {
-      final entry = ExpenseEntry(
+    for (final item in _pending) {
+      await widget.dataStore.addExpense(ExpenseEntry(
         date: _selectedDate,
-        cost: item['cost'],
-        item: item['item'],
-        notes: item['notes'],
-      );
-      await widget.dataStore.addExpense(entry);
+        cost: item['cost'] as double,
+        item: item['item'] as String,
+        notes: item['notes'] as String,
+      ));
     }
-    _pendingItems.clear();
+    _pending.clear();
     if (mounted) Navigator.pop(context, true);
   }
 
   Future<void> _pickDate(BuildContext ctx) async {
-    final firstOfMonth = DateTime(_mk.year, _mk.month, 1);
-    final lastOfMonth = DateTime(_mk.year, _mk.month + 1, 0);
-
     final picked = await showDatePicker(
       context: ctx,
       initialDate: _selectedDate,
-      firstDate: firstOfMonth,
-      lastDate: lastOfMonth,
+      firstDate: DateTime(_mk.year, _mk.month, 1),
+      lastDate: DateTime(_mk.year, _mk.month + 1, 0),
     );
     if (picked != null && mounted) setState(() => _selectedDate = picked);
   }
 
   String _formatDate(DateTime d) {
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct',
+      'Nov', 'Dec'
+    ];
     return '${months[d.month - 1]} ${d.day}, ${d.year}';
-  }
-}
-
-// Helper extension
-extension _DoubleOrNull on String {
-  double? toDoubleOrNull() {
-    try { return double.parse(this); } catch (_) { return null; }
   }
 }

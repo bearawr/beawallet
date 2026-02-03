@@ -1,0 +1,15 @@
+Add this INSIDE the <application> tag in android/app/src/main/AndroidManifest.xml,
+right before the closing </application>:
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:authorities="${applicationId}.fileprovider">
+            <meta-data
+                android:name="android.intent.meta.FILES_SUPPORTED"
+                android:value="true" />
+            <meta-data
+                android:name="android.security.fileprovider"
+                android:resource="@xml/fileprovider" />
+        </provider>

@@ -27,10 +27,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar.medium(
-            title: Text("Settings",
-                style: theme.textTheme.headlineMedium
-                    ?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
-            floating: true,
+            title: Text(
+              'Settings',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             pinned: true,
           ),
           SliverPadding(
@@ -39,11 +42,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Manage Labels ──────────────────────────
-                  Text('Manage Labels', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  // ── Manage Labels ──────────────────────────────────────
+                  Text('Manage Labels',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 4),
-                  Text('Labels are created with @name in Notes. You can also add them here.',
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  Text(
+                    'Labels are created automatically with @name in Notes. '
+                    'You can also add them here.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant),
+                  ),
                   const SizedBox(height: 12),
 
                   // Add label row
@@ -55,15 +64,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           decoration: InputDecoration(
                             labelText: 'New Label',
                             prefixText: '@',
-                            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+                            border: const OutlineInputBorder(
+                                borderRadius:
+                                    BorderRadius.all(Radius.circular(8))),
                           ),
-                          onChanged: (v) {
-                            // Strip spaces and leading @
-                            final cleaned = v.replaceAll(' ', '').replaceFirst('@', '');
-                            if (cleaned != v) {
-                              _labelCtrl.value = TextEditingValue(text: cleaned);
-                            }
-                          },
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -83,14 +87,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   // Label list
                   if (labels.isEmpty)
-                    Text('No labels yet. Use @labelname in Notes when adding expenses.',
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant))
+                    Text(
+                      'No labels yet. Use @labelname in Notes when adding expenses.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant),
+                    )
                   else
                     ...labels.map((label) => Column(
                           children: [
                             ListTile(
                               contentPadding: EdgeInsets.zero,
-                              title: Text('@$label', style: theme.textTheme.bodyLarge),
+                              title: Text('@$label',
+                                  style: theme.textTheme.bodyLarge),
                               trailing: IconButton(
                                 icon: const Icon(Icons.delete_outline),
                                 color: theme.colorScheme.error,
@@ -106,23 +114,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   const SizedBox(height: 24),
 
-                  // ── Data Export ────────────────────────────
+                  // ── Data Export ─────────────────────────────────────────
                   const Divider(),
                   const SizedBox(height: 12),
-                  Text('Data Export', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text('Data Export',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      onPressed: () => ExportHelper.shareAllCsv(context, widget.dataStore),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12))),
+                      onPressed: () =>
+                          ExportHelper.shareAllCsv(context, widget.dataStore),
                       child: const Text('Export All Data (CSV)'),
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text('CSV files open directly in Excel or Google Sheets.',
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  Text(
+                    'CSV files open directly in Excel or Google Sheets.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant),
+                  ),
                 ],
               ),
             ),
